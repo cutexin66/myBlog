@@ -3,6 +3,10 @@
 
 {% block title %}文章列表 - 私人博客{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/blog-calendar.css">
+{% endblock %}
+
 {% block content %}
 <div class="row">
     <div class="col-md-8">
@@ -95,6 +99,23 @@
                     <a href="{% url 'users:login' %}" class="btn btn-primary">登录</a>
                     <a href="{% url 'users:register' %}" class="btn btn-outline-primary ms-2">注册</a>
                 {% endif %}
+            </div>
+        </div>
+
+        <div class="card mt-4" id="blog-calendar">
+            <div class="card-header">
+                <h5 class="mb-0">日历</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <button type="button" id="blog-calendar-prev" class="btn btn-sm btn-outline-secondary" aria-label="上个月">&lsaquo;</button>
+                    <strong id="blog-calendar-title" class="blog-calendar-title" aria-live="polite"></strong>
+                    <button type="button" id="blog-calendar-next" class="btn btn-sm btn-outline-secondary" aria-label="下个月">&rsaquo;</button>
+                </div>
+                <div id="blog-calendar-grid" class="blog-calendar-grid" role="grid" aria-label="月历"></div>
+                <div class="text-end mt-2">
+                    <button type="button" id="blog-calendar-today" class="btn btn-sm btn-link p-0">回到今天</button>
+                </div>
             </div>
         </div>
     </div>
@@ -223,5 +244,84 @@ document.addEventListener('DOMContentLoaded', function() {
         preview.innerHTML = previewContent;
     });
 });
+</script>
+<script>
+(function () {
+    const grid = document.getElementById('blog-calendar-grid');
+    const title = document.getElementById('blog-calendar-title');
+    if (!grid || !title) return;
+
+    const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+    const today = new Date();
+    let viewMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+
+    function isSameDay(a, b) {
+        return a.getFullYear() === b.getFullYear() &&
+            a.getMonth() === b.getMonth() &&
+            a.getDate() === b.getDate();
+    }
+
+    function renderCalendar() {
+        const year = viewMonth.getFullYear();
+        const month = viewMonth.getMonth();
+        title.textContent = year + '年' + (month + 1) + '月';
+        grid.innerHTML = '';
+
+        weekdays.forEach(function (weekday) {
+            const header = document.createElement('div');
+            header.className = 'blog-calendar-weekday';
+            header.setAttribute('role', 'columnheader');
+            header.textContent = weekday;
+            grid.appendChild(header);
+        });
+
+        const firstWeekday = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const daysInPreviousMonth = new Date(year, month, 0).getDate();
+        const dates = [];
+
+        for (let i = firstWeekday - 1; i >= 0; i--) {
+            dates.push(new Date(year, month - 1, daysInPreviousMonth - i));
+        }
+        for (let day = 1; day <= daysInMonth; day++) {
+            dates.push(new Date(year, month, day));
+        }
+        for (let day = 1; dates.length < 42; day++) {
+            dates.push(new Date(year, month + 1, day));
+        }
+
+        dates.forEach(function (date) {
+            const cell = document.createElement('div');
+            cell.className = 'blog-calendar-day';
+            if (date.getMonth() !== month) {
+                cell.classList.add('blog-calendar-day--muted');
+            }
+            if (isSameDay(date, today)) {
+                cell.classList.add('blog-calendar-day--today');
+                cell.setAttribute('aria-current', 'date');
+            }
+            cell.setAttribute('role', 'gridcell');
+            cell.setAttribute('aria-label',
+                date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日');
+            cell.textContent = date.getDate();
+            grid.appendChild(cell);
+        });
+    }
+
+    document.getElementById('blog-calendar-prev').addEventListener('click', function () {
+        viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1);
+        renderCalendar();
+    });
+    document.getElementById('blog-calendar-next').addEventListener('click', function () {
+        viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1);
+        renderCalendar();
+    });
+    document.getElementById('blog-calendar-today').addEventListener('click', function () {
+        viewMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+        renderCalendar();
+    });
+
+    renderCalendar();
+})();
 </script>
 {% endblock %}
