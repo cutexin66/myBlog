@@ -122,15 +122,19 @@ command -v git >/dev/null || { fail "git not found"; exit 1; }
 command -v curl >/dev/null || { fail "curl not found"; exit 1; }
 command -v python3 >/dev/null || { fail "python3 not found"; exit 1; }
 
+repo_git() {
+    (cd "$REPO_DIR" && git "$@")
+}
+
 if [ ! -d "$REPO_DIR/.git" ]; then
     log "cloning $REPO_URL"
     git clone --branch "$BRANCH" --single-branch "$REPO_URL" "$REPO_DIR"
 else
-    git -C "$REPO_DIR" remote set-url origin "$REPO_URL"
+    repo_git remote set-url origin "$REPO_URL"
 fi
 
-git -C "$REPO_DIR" fetch --depth=1 origin "$BRANCH"
-TARGET_SHA="$(git -C "$REPO_DIR" rev-parse FETCH_HEAD)"
+repo_git fetch origin "$BRANCH"
+TARGET_SHA="$(repo_git rev-parse FETCH_HEAD)"
 DEPLOYED_SHA="$(cat "$STATE_FILE" 2>/dev/null || true)"
 FAILED_SHA="$(cat "$FAILED_FILE" 2>/dev/null || true)"
 
@@ -150,7 +154,7 @@ if [ "$FREE_MB" -lt "$MIN_FREE_MB" ]; then
 fi
 
 log "deploying ${TARGET_SHA:0:12} from $BRANCH"
-git -C "$REPO_DIR" reset --hard "$TARGET_SHA"
+repo_git reset --hard "$TARGET_SHA"
 docker build -t "$IMAGE" "$REPO_DIR"
 
 # Smoke-test migrations and startup on a copy before touching production data.
