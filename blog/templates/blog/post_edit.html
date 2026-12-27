@@ -1,0 +1,288 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ post.title|default:"新建文章" }} - 私人博客{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <h1>{{ post.title|default:"新建文章" }}</h1>
+        
+        <form method="post" id="post-form">
+            {% csrf_token %}
+            
+            <div class="mb-3">
+                <label for="{{ form.title.id_for_label }}" class="form-label">标题</label>
+                {{ form.title }}
+            </div>
+            
+            <div class="mb-3">
+                <label for="{{ form.tags.id_for_label }}" class="form-label">标签</label>
+                {{ form.tags }}
+                <small class="form-text text-muted">使用逗号分隔多个标签，例如：Django, Python, Web开发</small>
+            </div>
+            
+            <div class="mb-3">
+                <label for="{{ form.content.id_for_label }}" class="form-label">内容</label>
+                <div id="editor">
+                    <!-- Editor.md 编辑器 -->
+                    <textarea id="id_content" name="content" style="display:none;">{{ post.content|default:"" }}</textarea>
+                </div>
+            </div>
+            
+            <div class="mb-3">
+                <button type="submit" class="btn btn-primary">保存文章</button>
+                {% if post %}
+                <button type="button" class="btn btn-danger" id="delete-post-btn">删除</button>
+                {% endif %}
+                <a href="{% url 'blog:post_list' %}" class="btn btn-secondary">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<!-- Editor.md CSS -->
+<link rel="stylesheet" href="/static/css/editormd.min.css" />
+<style>
+    #editor {
+        width: 100%;
+        height: 800px;
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Editor.js -->
+<script src="/static/js/jquery.min.js"></script>
+<script src="/static/js/editormd.min.js"></script>
+<script type="text/javascript">
+    $(function() {
+        var editor = editormd("editor", {
+            width: "100%",
+            height: 800,
+            markdown: "{{ post.content|default:''|escapejs }}",
+            path: "/static/js/",
+            saveHTMLToTextarea: true,
+            imageUpload: true,  // 启用图片上传功能
+            // 配置图片上传处理函数
+            imageUploadURL: "/api/upload/",  // 这个URL不会被使用，因为我们用base64
+            crossDomainUpload: false,
+            uploadCallbackURL: "",
+            imageFormats: ["jpg", "jpeg", "gif", "png", "bmp", "webp"],
+            codeFold: true,
+            searchReplace: true,
+            emoji: true,  // 启用emoji功能
+            // 配置emoji路径使用本地资源
+            emojiPath: "https://cdn.jsdelivr.net/gh/github/gemoji@master/db/images/emoji/",
+            emojiExt: ".png",
+            // 配置twemoji路径
+            twemoji: {
+                path: "https://twemoji.maxcdn.com/v/latest/72x72/",
+                ext: ".png"
+            },
+            taskList: true,
+            tocm: true,
+            tex: true,
+            flowChart: true,
+            sequenceDiagram: true,
+            // 确保编辑器正确加载
+            onload: function() {
+                console.log("Editor.md 加载完成");
+            }
+        });
+        
+        // 等待编辑器加载完成后，重写图片按钮行为
+        editor.on("load", function() {
+            // 工具栏字体加载后可能换行，重新计算编辑器布局，避免遮住正文首行。
+            var fixEditorLayout = function() {
+                if (editor && typeof editor.resize === "function") {
+                    editor.resize();
+                }
+            };
+            var toolbar = document.querySelector("#editor .editormd-toolbar");
+            if (toolbar && window.ResizeObserver) {
+                new ResizeObserver(function() {
+                    fixEditorLayout();
+                }).observe(toolbar);
+            }
+            [100, 500, 1500].forEach(function(ms) {
+                setTimeout(fixEditorLayout, ms);
+            });
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(function() {
+                    setTimeout(fixEditorLayout, 100);
+                });
+            }
+            // 创建隐藏的文件输入框
+            var fileInput = document.createElement('input');
+            fileInput.type = 'file';
+            fileInput.accept = 'image/*';
+            fileInput.style.display = 'none';
+            document.body.appendChild(fileInput);
+            
+            // 等待Editor.md工具栏完全加载
+            setTimeout(function() {
+                // 尝试多种选择器找到图片按钮
+                var imageButton = null;
+                var selectors = [
+                    '.editormd-toolbar .fa-image-o',
+                    '.editormd-toolbar .fa-image', 
+                    '.editormd-toolbar [title="图片"]',
+                    '.editormd-toolbar [data-title="图片"]',
+                    '.editormd-toolbar .fa-picture-o',
+                    '.editormd-toolbar i[class*="image"]'
+                ];
+                
+                for (var selector of selectors) {
+                    imageButton = document.querySelector(selector);
+                    if (imageButton) {
+                        // 如果找到的是图标，获取其父元素（按钮）
+                        if (imageButton.tagName === 'I') {
+                            imageButton = imageButton.parentElement;
+                        }
+                        break;
+                    }
+                }
+                
+                if (imageButton) {
+                    // 移除所有现有的事件监听器
+                    var newButton = imageButton.cloneNode(true);
+                    imageButton.parentNode.replaceChild(newButton, imageButton);
+                    
+                    // 添加新的事件监听器
+                    newButton.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.stopImmediatePropagation();
+                        fileInput.click(); // 直接打开文件选择对话框
+                        return false;
+                    });
+                    
+                    console.log("成功绑定图片按钮事件");
+                } else {
+                    console.error("未找到图片按钮，尝试的选择器:", selectors);
+                }
+            }, 1000);
+            
+            // 处理文件选择
+            fileInput.addEventListener('change', function(e) {
+                var file = e.target.files[0];
+                if (file && file.type.startsWith('image/')) {
+                    var reader = new FileReader();
+                    reader.onload = function(event) {
+                        var base64Url = event.target.result;
+                        var fileName = file.name.split('.')[0];
+                        var imageMarkdown = '![' + fileName + '](' + base64Url + ')';
+                        
+                        // 获取编辑器的CodeMirror实例
+                        var cm = editor.cm;
+                        var cursor = cm.getCursor();
+                        
+                        // 在光标位置插入图片
+                        cm.replaceRange(imageMarkdown, cursor);
+                        
+                        // 重置文件输入，允许重复选择同一文件
+                        fileInput.value = '';
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            
+            // 添加粘贴图片处理功能
+            function handleImagePaste(e) {
+                var clipboardData = e.clipboardData || e.originalEvent.clipboardData;
+                var items = clipboardData.items;
+                
+                for (var i = 0; i < items.length; i++) {
+                    var item = items[i];
+                    
+                    // 检查是否是图片类型
+                    if (item.type.indexOf('image') !== -1) {
+                        e.preventDefault();
+                        
+                        var file = item.getAsFile();
+                        var reader = new FileReader();
+                        
+                        reader.onload = function(event) {
+                            var base64Url = event.target.result;
+                            var fileName = 'pasted-image-' + Date.now();
+                            var imageMarkdown = '![' + fileName + '](' + base64Url + ')';
+                            
+                            // 获取编辑器的CodeMirror实例
+                            var cm = editor.cm;
+                            var cursor = cm.getCursor();
+                            
+                            // 在光标位置插入图片
+                            cm.replaceRange(imageMarkdown, cursor);
+                            
+                            console.log('图片粘贴成功');
+                        };
+                        
+                        reader.readAsDataURL(file);
+                        return;
+                    }
+                }
+            }
+            
+            // 监听编辑器的粘贴事件
+            var editorTextarea = document.querySelector('#editor textarea');
+            if (editorTextarea) {
+                editorTextarea.addEventListener('paste', handleImagePaste);
+            }
+            
+            // 同时监听CodeMirror的粘贴事件
+            editor.on('paste', function() {
+                setTimeout(function() {
+                    // CodeMirror的粘贴事件处理
+                    var cm = editor.cm;
+                    if (cm) {
+                        // 重新绑定paste事件到CodeMirror
+                        var cmWrapper = cm.getWrapperElement();
+                        if (cmWrapper) {
+                            cmWrapper.addEventListener('paste', handleImagePaste);
+                        }
+                    }
+                }, 100);
+            });
+            
+            // 监听整个文档的粘贴事件，确保能捕获到粘贴
+            document.addEventListener('paste', function(e) {
+                // 检查焦点是否在编辑器内
+                var activeElement = document.activeElement;
+                var editorElement = document.getElementById('editor');
+                
+                if (editorElement && editorElement.contains(activeElement)) {
+                    handleImagePaste(e);
+                }
+            });
+        });
+        
+        // Delete post functionality
+        const deletePostBtn = document.getElementById('delete-post-btn');
+        if (deletePostBtn) {
+            deletePostBtn.addEventListener('click', function() {
+                if (confirm('确定要删除这篇文章吗？此操作不可撤销。')) {
+                    // Create a form to submit the delete request via POST
+                    const deleteForm = document.createElement('form');
+                    deleteForm.method = 'POST';
+                    
+                    // Set action based on whether we're editing an existing post
+                    deleteForm.action = "{% if post %}{% url 'blog:post_delete' post.pk %}{% else %}{% url 'blog:post_list' %}{% endif %}";
+                    
+                    // Add CSRF token
+                    const csrfToken = document.createElement('input');
+                    csrfToken.type = 'hidden';
+                    csrfToken.name = 'csrfmiddlewaretoken';
+                    csrfToken.value = document.querySelector('[name=csrfmiddlewaretoken]').value;
+                    deleteForm.appendChild(csrfToken);
+                    
+                    // Submit the form
+                    document.body.appendChild(deleteForm);
+                    deleteForm.submit();
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}

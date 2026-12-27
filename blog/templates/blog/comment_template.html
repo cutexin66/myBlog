@@ -1,0 +1,105 @@
+{% load blog_extras %}
+
+<div class="comment mb-3" id="comment-{{ comment.id }}">
+    <div class="d-flex">
+        <div class="avatar me-3">
+            {% if comment.author.profile.avatar %}
+                <img src="{{ comment.author.profile.avatar.url }}" alt="{{ comment.author.username }}" class="rounded-circle" width="40" height="40">
+            {% else %}
+                <div class="rounded-circle bg-secondary d-flex align-items-center justify-content-center text-white" style="width: 40px; height: 40px;">
+                    {{ comment.author.username|first|upper }}
+                </div>
+            {% endif %}
+        </div>
+        <div class="flex-grow-1">
+            <div class="d-flex justify-content-between align-items-start">
+                <h6 class="mb-1">{{ comment.author.username }}</h6>
+                <div>
+                    <small class="text-muted">{{ comment.created_date|date:"Y-m-d H:i" }}</small>
+                    {% if user.is_staff %}
+                        <button class="btn btn-sm btn-outline-danger delete-comment ms-2" data-comment-id="{{ comment.id }}">删除</button>
+                    {% endif %}
+                </div>
+            </div>
+            <p class="mb-1">{{ comment.content|markdown }}</p>
+            
+            {% if user.is_authenticated %}
+                <div class="mt-2">
+                    <button class="btn btn-sm btn-outline-primary reply-button" data-comment-id="{{ comment.id }}">回复</button>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- 回复表单（默认隐藏） -->
+    {% if user.is_authenticated %}
+        <div class="reply-form mt-2 ms-5" id="reply-form-{{ comment.id }}" style="display: none;">
+            <form method="post" action="{% url 'blog:add_comment_to_post' pk=post.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="parent_id" value="{{ comment.id }}">
+                {{ comment_form.as_p }}
+                <button type="submit" class="btn btn-sm btn-primary">回复</button>
+                <button type="button" class="btn btn-sm btn-secondary cancel-reply" data-comment-id="{{ comment.id }}">取消</button>
+            </form>
+        </div>
+    {% endif %}
+    
+    <!-- 回复列表 -->
+    {% if replies %}
+        <div class="replies ms-5 mt-2">
+            {% for reply in replies %}
+                <div class="reply mb-2" {% if forloop.counter > 5 %}style="display: none;"{% endif %}>
+                    <div class="d-flex">
+                        <div class="avatar me-2">
+                            {% if reply.author.profile.avatar %}
+                                <img src="{{ reply.author.profile.avatar.url }}" alt="{{ reply.author.username }}" class="rounded-circle" width="32" height="32">
+                            {% else %}
+                                <div class="rounded-circle bg-secondary d-flex align-items-center justify-content-center text-white" style="width: 32px; height: 32px;">
+                                    {{ reply.author.username|first|upper }}
+                                </div>
+                            {% endif %}
+                        </div>
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <h6 class="mb-1">{{ reply.author.username }}</h6>
+                                <div>
+                                    <small class="text-muted">{{ reply.created_date|date:"Y-m-d H:i" }}</small>
+                                    {% if user.is_staff %}
+                                        <button class="btn btn-sm btn-outline-danger delete-comment ms-2" data-comment-id="{{ reply.id }}">删除</button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <p class="mb-1">{{ reply.content|markdown }}</p>
+                            
+                            {% if user.is_authenticated %}
+                                <div class="mt-1">
+                                    <button class="btn btn-sm btn-outline-primary reply-button" data-comment-id="{{ reply.id }}">回复</button>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <!-- 回复表单（默认隐藏） -->
+                    {% if user.is_authenticated %}
+                        <div class="reply-form mt-2 ms-5" id="reply-form-{{ reply.id }}" style="display: none;">
+                            <form method="post" action="{% url 'blog:add_comment_to_post' pk=post.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="parent_id" value="{{ reply.id }}">
+                                {{ comment_form.as_p }}
+                                <button type="submit" class="btn btn-sm btn-primary">回复</button>
+                                <button type="button" class="btn btn-sm btn-secondary cancel-reply" data-comment-id="{{ reply.id }}">取消</button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+            
+            <!-- 如果回复超过5条，显示折叠按钮 -->
+            {% if replies|length > 5 %}
+                <div class="text-center mt-2">
+                    <button class="btn btn-sm btn-outline-secondary toggle-replies" data-comment-id="{{ comment.id }}">显示更多回复</button>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>

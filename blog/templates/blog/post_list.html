@@ -1,0 +1,227 @@
+{% extends 'base.html' %}
+{% load blog_extras %}
+
+{% block title %}文章列表 - 私人博客{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <h1>最新文章</h1>
+        
+        {% if posts %}
+            {% for post in posts %}
+                <div class="card post-card mb-4">
+                    <div class="card-body">
+                        <h2 class="card-title">
+                            <a href="{% url 'blog:post_detail' pk=post.pk %}" class="text-decoration-none">{{ post.title }}</a>
+                        </h2>
+                        
+                        {% if post.tags.all %}
+                            <div class="mb-2">
+                            {% for tag in post.tags.all %}
+                                <a href="{% url 'blog:post_list_by_tag' tag_slug=tag.slug %}" class="badge bg-primary text-decoration-none me-1">{{ tag.name }}</a>
+                            {% endfor %}
+                            </div>
+                        {% endif %}
+                        
+                        <p class="text-muted">
+                            <i class="far fa-calendar"></i> {{ post.published_date|date:"Y-m-d" }}
+                            <i class="far fa-user ms-3"></i> {{ post.author.username }}
+                            <i class="far fa-comment ms-3"></i> {{ post.comments.count }} 评论
+                            <i class="far fa-heart ms-3"></i> {{ post.likes_count }} 点赞
+                        </p>
+                        
+                        <div class="card-text mb-3">
+                            <div class="content-preview" data-markdown="{{ post.content|escape }}">
+                                <!-- 内容将通过JavaScript渲染 -->
+                            </div>
+                        </div>
+                        
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div></div> <!-- This empty div helps with spacing -->
+                            <a href="{% url 'blog:post_detail' pk=post.pk %}" class="btn btn-primary">阅读更多</a>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+            
+            <!-- Pagination -->
+            {% if page_obj.has_other_pages %}
+                <nav aria-label="Page navigation">
+                    <ul class="pagination justify-content-center">
+                        {% if page_obj.has_previous %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}" aria-label="Previous">
+                                    <span aria-hidden="true">&laquo;</span>
+                                </a>
+                            </li>
+                        {% endif %}
+                        
+                        {% for num in page_obj.paginator.page_range %}
+                            {% if page_obj.number == num %}
+                                <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                            {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                                <li class="page-item">
+                                    <a class="page-link" href="?page={{ num }}">{{ num }}</a>
+                                </li>
+                            {% endif %}
+                        {% endfor %}
+                        
+                        {% if page_obj.has_next %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.next_page_number }}" aria-label="Next">
+                                    <span aria-hidden="true">&raquo;</span>
+                                </a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            {% endif %}
+        {% else %}
+            <div class="alert alert-info">
+                暂无文章，成为第一个写文章的人吧！
+            </div>
+        {% endif %}
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5>关于博客</h5>
+            </div>
+            <div class="card-body">
+                <p>欢迎来到我的私人博客！这里分享我的想法、经验和学习笔记。</p>
+                {% if not user.is_authenticated %}
+                    <a href="{% url 'users:login' %}" class="btn btn-primary">登录</a>
+                    <a href="{% url 'users:register' %}" class="btn btn-outline-primary ms-2">注册</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 配置marked选项
+    marked.setOptions({
+        breaks: true,
+        gfm: true,
+        headerIds: true,
+        mangle: false
+    });
+
+    // 处理所有内容预览
+    const contentPreviews = document.querySelectorAll('.content-preview');
+    
+    contentPreviews.forEach(function(preview) {
+        const markdownText = preview.getAttribute('data-markdown');
+        if (!markdownText) return;
+
+        // 渲染markdown为HTML
+        const html = marked.parse(markdownText);
+        
+        // 创建临时DOM来解析HTML
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = html;
+        
+        // 提取第一张图片
+        const firstImage = tempDiv.querySelector('img');
+        let previewContent = '';
+        
+        if (firstImage) {
+            // 添加第一张图片
+            const imgClone = firstImage.cloneNode();
+            imgClone.style.maxWidth = '100%';
+            imgClone.style.height = 'auto';
+            imgClone.style.marginBottom = '10px';
+            previewContent += imgClone.outerHTML;
+            
+            // 移除图片，只保留文本
+            firstImage.remove();
+        }
+        
+        // 获取HTML内容，保留换行符
+        let htmlContent = tempDiv.innerHTML;
+        
+        // 移除图片标签（因为已经在前面处理了）
+        const images = tempDiv.querySelectorAll('img');
+        images.forEach(img => img.remove());
+        htmlContent = tempDiv.innerHTML;
+        
+        // 截取前200个字符作为预览，但保留HTML格式
+        const maxLength = 200;
+        let tempDiv2 = document.createElement('div');
+        tempDiv2.innerHTML = htmlContent;
+        
+        // 如果内容太长，需要智能截取
+        if (tempDiv2.textContent.length > maxLength) {
+            let truncatedHtml = '';
+            let currentLength = 0;
+            
+            // 遍历子节点，智能截取
+            Array.from(tempDiv2.childNodes).forEach(node => {
+                if (currentLength >= maxLength) return;
+                
+                if (node.nodeType === Node.TEXT_NODE) {
+                    const text = node.textContent;
+                    const remainingLength = maxLength - currentLength;
+                    if (text.length > remainingLength) {
+                        truncatedHtml += text.substring(0, remainingLength) + '...';
+                        currentLength = maxLength;
+                    } else {
+                        truncatedHtml += text;
+                        currentLength += text.length;
+                    }
+                } else if (node.nodeType === Node.ELEMENT_NODE) {
+                    const nodeText = node.textContent;
+                    const remainingLength = maxLength - currentLength;
+                    if (nodeText.length > remainingLength) {
+                        // 如果节点内容超出限制，需要截取文本
+                        const clone = node.cloneNode(false);
+                        let nodeCurrentLength = 0;
+                        Array.from(node.childNodes).forEach(childNode => {
+                            if (nodeCurrentLength >= remainingLength) return;
+                            if (childNode.nodeType === Node.TEXT_NODE) {
+                                const text = childNode.textContent;
+                                const remaining = remainingLength - nodeCurrentLength;
+                                if (text.length > remaining) {
+                                    clone.appendChild(document.createTextNode(text.substring(0, remaining) + '...'));
+                                    nodeCurrentLength = remainingLength;
+                                } else {
+                                    clone.appendChild(childNode.cloneNode(true));
+                                    nodeCurrentLength += text.length;
+                                }
+                            } else {
+                                clone.appendChild(childNode.cloneNode(true));
+                                nodeCurrentLength += childNode.textContent.length;
+                            }
+                        });
+                        truncatedHtml += clone.outerHTML;
+                        currentLength = maxLength;
+                    } else {
+                        truncatedHtml += node.outerHTML;
+                        currentLength += nodeText.length;
+                    }
+                }
+            });
+            
+            htmlContent = truncatedHtml;
+        }
+        
+        if (htmlContent.trim()) {
+            previewContent += htmlContent;
+        }
+        
+        // 如果没有内容，显示默认提示
+        if (!previewContent) {
+            previewContent = '<p class="text-muted">点击阅读更多查看文章内容...</p>';
+        }
+        
+        // 设置预览内容
+        preview.innerHTML = previewContent;
+    });
+});
+</script>
+{% endblock %}

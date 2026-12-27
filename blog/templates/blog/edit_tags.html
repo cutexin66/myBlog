@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}编辑标签{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-md-8">
+            <h1>编辑标签</h1>
+            
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+            
+            <div class="card">
+                <div class="card-header">
+                    <h5>标签列表</h5>
+                </div>
+                <div class="card-body">
+                    {% if all_tags %}
+                        <form method="post" id="tag-form">
+                            {% csrf_token %}
+                            <div class="table-responsive">
+                                <table class="table table-striped">
+                                    <thead>
+                                        <tr>
+                                            <th>标签名称</th>
+                                            <th>使用次数</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for tag in all_tags %}
+                                        <tr>
+                                            <td>
+                                                <input type="text" name="tag_name_{{ tag.id }}" value="{{ tag.name }}" class="form-control" data-tag-id="{{ tag.id }}">
+                                            </td>
+                                            <td>{{ tag.post_set.count }}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-sm btn-danger delete-tag" data-tag-id="{{ tag.id }}">删除</button>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <button type="submit" class="btn btn-primary">保存更改</button>
+                            <a href="{% url 'blog:post_archive' %}" class="btn btn-secondary">取消</a>
+                        </form>
+                    {% else %}
+                        <p>没有找到标签。</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5>使用说明</h5>
+                </div>
+                <div class="card-body">
+                    <p>使用此页面管理博客中的所有标签：</p>
+                    <ul>
+                        <li>直接在表格中编辑标签名称</li>
+                        <li>点击"删除"按钮删除标签</li>
+                        <li>删除标签后，所有使用该标签的帖子将不再显示该标签</li>
+                        <li>如果标签不再被任何帖子使用，系统会自动删除该标签</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 删除标签功能
+    const deleteButtons = document.querySelectorAll('.delete-tag');
+    deleteButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            const tagId = this.getAttribute('data-tag-id');
+            const row = this.closest('tr');
+            const input = row.querySelector('input');
+            
+            if (confirm('确定要删除这个标签吗？所有使用此标签的帖子将不再显示该标签。')) {
+                // 清空输入框的值，而不是设置删除标记
+                input.value = '';
+                input.setAttribute('data-delete', 'true');
+                row.style.display = 'none';
+            }
+        });
+    });
+    
+    // 表单提交前处理
+    const tagForm = document.getElementById('tag-form');
+    if (tagForm) {
+        tagForm.addEventListener('submit', function(e) {
+            const inputs = this.querySelectorAll('input[data-tag-id]');
+            let hasEmpty = false;
+            
+            inputs.forEach(input => {
+                // 检查是否是删除标记
+                if (input.getAttribute('data-delete') === 'true') {
+                    // 如果是删除标记，跳过验证
+                    return;
+                }
+                
+                // 验证非删除标记的输入是否为空
+                if (input.value.trim() === '') {
+                    hasEmpty = true;
+                }
+            });
+            
+            if (hasEmpty) {
+                e.preventDefault();
+                alert('标签名称不能为空！');
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

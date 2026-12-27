@@ -1,0 +1,12 @@
+[Unit]
+Description=Poll GitHub for myBlog changes
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*:0/1
+AccuracySec=15s
+Unit=myblog-deploy.service
+Persistent=true
+
+[Install]
+WantedBy=timers.target
