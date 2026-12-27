@@ -244,6 +244,16 @@ docker run --rm -p 5000:5000 --env-file .env \
 
 服务器通过`deploy/myblog-deploy.sh`和systemd timer每分钟检查一次GitHub的`main`分支。检测到新提交后，会先构建候选镜像并在5001端口用数据库副本做冒烟测试，再备份生产数据库并切换容器；新容器健康检查失败时会恢复旧容器。同一个失败提交不会反复重试，修复后重新提交即可，也可以运行`/usr/local/sbin/myblog-deploy --force`手动重试。
 
+查看自动部署状态：
+
+```bash
+systemctl list-timers myblog-deploy.timer
+systemctl status myblog-deploy.service
+journalctl -u myblog-deploy.service -n 100 --no-pager
+```
+
+应用提供`/healthz/`健康检查端点。推送提交到`main`后通常一分钟内会自动部署；只有推送后的提交才会被服务器看到，单纯本地`git commit`不会触发部署。
+
 ### 服务器部署
 
 #### 1. 初始化超级管理员
